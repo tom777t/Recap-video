@@ -31,14 +31,13 @@ gate, not a re-implementation of its arithmetic; a test that recomputed
 words/WPM x 1.046 itself would pass whatever the gate did. No render is run.
 
 Cases:
-  RUNTIME-OVER-ABSOLUTE     a prediction above the 19.0 min ceiling sets
-                            runtime_over and sev="hard".
+  RUNTIME-OVER-ABSOLUTE     a prediction past the minutes target WARNS and
+                            does not block (owner, 29 Nov: length is free).
   RUNTIME-INSIDE-BAND       a prediction of 17.0 min does not.
-  RUNTIME-CONVERSION-APPLIED a RAW estimate of 18.5 min - under the ceiling -
-                            predicts 19.35 and MUST fail. This is the case
-                            that proves the x1.046 is not decorative.
-  RUNTIME-SHORT-FILM-SHARE  15.0 min on a 60-min film passes the absolute band
-                            and must still be over, on the share guard alone.
+  RUNTIME-CONVERSION-APPLIED a RAW estimate under the share of an 80-min
+                            film, converted x1.046, is over it and MUST fail.
+  RUNTIME-SHORT-FILM-SHARE  15.0 min of a 50-min film (30%) blocks on the
+                            share - the bar that blocks.
   RUNTIME-UNDER-WARNS-ONLY  a prediction under the 14.0 min floor warns and
                             does NOT populate runtime_over.
   RUNTIME-WIRED-END-TO-END  by AST, not by text: the producer writes
@@ -132,26 +131,21 @@ def _words_for(pred_min: float) -> int:
 
 
 def test_runtime_over_absolute() -> tuple[bool, str]:
-    """Above the absolute ceiling, with the share guard well clear."""
+    """Owner, 29 Nov: past the minutes TARGET is a warning, never a block -
+    a film can want a longer recap. (Name kept for the registry.)"""
     mx = float(config.RECAP_RUNTIME_MAX_MINUTES)
-    w = _words_for(mx + 1.0)
+    w = _words_for(mx + 4.0)
     a = _run_band(w, 150.0)
-    if not a.get("runtime_over"):
-        return False, (f"{w} words -> a predicted {mx + 1.0:.1f} min did not "
-                       f"populate runtime_over (ceiling {mx})")
-    if a.get("sev") != "hard":
-        return False, (f"runtime_over is set but sev is {a.get('sev')!r}, so "
-                       f"nothing blocks - that is the old defect exactly")
-    msg = a["runtime_over"]
-    if "ceiling" not in msg:
-        return False, f"the cause does not name the ceiling: {msg}"
-    if "share guard" in msg:
-        return False, (f"the SHARE guard also fired on a 150-min film "
-                       f"({mx + 1.0:.1f} min is "
-                       f"{100 * (mx + 1.0) / 150:.1f}% of it), so this case "
-                       f"does not isolate the absolute bar: {msg}")
-    return True, (f"{w} words on a 150-min film -> {msg[:110]}... ; "
-                  f"sev=hard")
+    pct = 100 * (mx + 4.0) / 150.0
+    if pct >= float(config.RECAP_RUNTIME_PCT_HI):
+        return False, f"{pct:.0f}% is over the share; pick a longer film"
+    if a.get("runtime_over"):
+        return False, (f"{mx + 4.0:.0f} min predicted on a 150-min film "
+                       f"({pct:.0f}%) BLOCKED: {a.get('runtime_over')} - the "
+                       f"minutes are a target, not a limit")
+    return True, (f"{w} words -> {mx + 4.0:.0f} min predicted ({pct:.0f}% of "
+                  f"a 150-min film): past the {mx:.0f} min target, warned, "
+                  f"not blocked")
 
 
 def test_runtime_inside_band() -> tuple[bool, str]:
@@ -173,28 +167,26 @@ def test_runtime_inside_band() -> tuple[bool, str]:
 
 
 def test_runtime_conversion_applied() -> tuple[bool, str]:
-    """THE CASE THAT PROVES x1.046 IS NOT DECORATIVE.
-
-    A draft whose RAW words/WPM estimate is 18.5 min is UNDER the 19.0 min
-    ceiling. Converted by the measured factor it predicts 19.35 and must fail.
-    If the conversion were dropped, or applied to the bar instead of the
-    estimate, this draft would pass.
+    """THE CASE THAT PROVES x1.046 IS NOT DECORATIVE - on the share bar,
+    the one that blocks. A draft whose RAW estimate is UNDER the share of an
+    80-min film, converted by the measured factor, is over it and must fail.
     """
     k = float(config.RECAP_RUNTIME_RENDER_OVER_DRAFT)
-    mx = float(config.RECAP_RUNTIME_MAX_MINUTES)
-    raw = 18.5
+    phi = float(config.RECAP_RUNTIME_PCT_HI)
+    film = 80.0
+    cap = film * phi / 100.0
+    raw = round(cap / ((1 + k) / 2), 1)          # between cap/k and cap
     pred = raw * k
-    if not (raw < mx < pred):
+    if not (raw < cap < pred):
         return False, (f"the constants no longer make this case decisive: raw "
-                       f"{raw} min, ceiling {mx}, predicted {pred:.2f}. Pick "
-                       f"a raw estimate that straddles the ceiling after the "
-                       f"x{k} conversion.")
+                       f"{raw} min, share cap {cap:.2f}, predicted {pred:.2f}")
     w = int(round(raw * float(config.TTS_WORDS_PER_MINUTE)))
-    a = _run_band(w, 150.0)
+    a = _run_band(w, film)
     if not a.get("runtime_over"):
         return False, (f"{w} words = {raw} min RAW, {pred:.2f} min predicted, "
-                       f"ceiling {mx} - and the gate passed it. The x{k} "
-                       f"conversion is not being applied to the estimate.")
+                       f"share cap {cap:.2f} of an {film:.0f}-min film - and "
+                       f"the gate passed it. The x{k} conversion is not being "
+                       f"applied to the estimate.")
     msg = a["runtime_over"]
     if f"{raw:.1f} min of narration" not in msg:
         return False, f"the cause does not report the raw estimate: {msg}"
@@ -203,58 +195,44 @@ def test_runtime_conversion_applied() -> tuple[bool, str]:
                        f"{pred:.1f}: {msg}")
     if f"x{k:.3f}" not in msg:
         return False, f"the cause does not state the factor it used: {msg}"
-    # and the control file must be where that factor came from
     ctl = json.loads(CONTROL.read_text(encoding="utf-8"))
     med = (ctl.get("render_over_draft") or {}).get("median")
     if med is None or abs(float(med) - k) > 1e-9:
         return False, (f"config.RECAP_RUNTIME_RENDER_OVER_DRAFT is {k} but "
                        f"config/runtime_control.json measured {med} - the "
                        f"factor is not the measured one")
-    return True, (f"{w} words = {raw} min RAW (UNDER the {mx} min ceiling) "
-                  f"predicts {pred:.2f} min finished and FAILS; the message "
-                  f"states x{k:.3f}, which is the measured median in "
-                  f"runtime_control.json")
+    return True, (f"{w} words = {raw} min RAW (UNDER {phi:.0f}% of an "
+                  f"{film:.0f}-min film) predicts {pred:.2f} min finished and "
+                  f"FAILS; the message states x{k:.3f}, the measured median")
 
 
 def test_runtime_short_film_share() -> tuple[bool, str]:
-    """The out-of-domain guard: absolute minutes pass, the share does not."""
-    mn = float(config.RECAP_RUNTIME_MIN_MINUTES)
-    mx = float(config.RECAP_RUNTIME_MAX_MINUTES)
+    """The bar that blocks: too much of the FILM on screen. A 15-min recap of
+    a 50-min film is 30% of it; the same words on a 150-min film are fine."""
     phi = float(config.RECAP_RUNTIME_PCT_HI)
-    pred, film = 15.0, 60.0
-    if not (mn < pred < mx):
-        return False, (f"{pred} min is no longer inside the absolute band "
-                       f"{mn}-{mx}, so this case cannot isolate the share")
+    pred, film = 15.0, 50.0
     pct = 100.0 * pred / film
     if pct <= phi:
         return False, (f"{pred} min of a {film:.0f}-min film is {pct:.1f}%, "
-                       f"not over the {phi}% guard - pick a shorter film")
+                       f"not over the {phi}% share - pick a shorter film")
     w = _words_for(pred)
     a = _run_band(w, film)
-    if not a.get("runtime_over"):
+    if not a.get("runtime_over") or a.get("sev") != "hard":
         return False, (f"{pred:.1f} min on a {film:.0f}-min film is "
-                       f"{pct:.0f}% of it, over the {phi}% guard, and was not "
-                       f"reported. A film shorter than anything calibrated is "
-                       f"exactly what that guard is for.")
+                       f"{pct:.0f}% of it, over the {phi}% share, and did not "
+                       f"block: {a.get('runtime_over')!r} sev "
+                       f"{a.get('sev')!r}")
     msg = a["runtime_over"]
-    if "share guard" not in msg:
-        return False, f"the cause does not name the share guard: {msg}"
-    if "ceiling" in msg:
-        return False, (f"the ABSOLUTE ceiling also fired at {pred:.1f} min, "
-                       f"which is inside {mn}-{mx}: {msg}")
-    if a.get("sev") != "hard":
-        return False, f"the share guard did not set sev=hard: {a.get('sev')!r}"
-    # the same word count on a long film must be clean - so it is the SHARE
-    # doing the work and not the words
+    if "share" not in msg or "target" in msg:
+        return False, f"the cause does not name the share: {msg}"
     b = _run_band(w, 150.0)
     if b.get("runtime_over"):
         return False, (f"the same {w} words on a 150-min film "
                        f"({100 * pred / 150:.0f}%) also failed, so the share "
                        f"is not what caught it: {b['runtime_over']}")
-    return True, (f"{w} words -> {pred:.1f} min finished is inside the "
-                  f"{mn}-{mx} min band but {pct:.0f}% of a {film:.0f}-min "
-                  f"film, over the {phi}% guard: hard, named as the share "
-                  f"guard; the same words on a 150-min film are clean")
+    return True, (f"{w} words -> {pred:.1f} min is {pct:.0f}% of a "
+                  f"{film:.0f}-min film, over the {phi:.0f}% share: blocks; "
+                  f"the same words on a 150-min film are clean")
 
 
 def test_runtime_under_warns_only() -> tuple[bool, str]:

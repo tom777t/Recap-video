@@ -496,9 +496,17 @@ def bed_silences(ff: str, src: Path, min_sec: float | None = None,
                     getattr(config, "MUSIC_BED_MAX_SILENCE_SEC", 3.0))
     floor_db = float(floor_db if floor_db is not None else
                      getattr(config, "MUSIC_BED_SILENCE_DB", -60.0))
-    r = subprocess.run([ff, "-hide_banner", "-nostats", "-i", str(src),
-                        "-af", f"silencedetect=n={floor_db}dB:d={min_sec}",
-                        "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run([ff, "-hide_banner", "-nostats", "-i", str(src),
+                            "-af", f"silencedetect=n={floor_db}dB:d={min_sec}",
+                            "-f", "null", "-"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+    except OSError as e:
+        # cannot look: loop the bed as it is (the old behaviour), never stop
+        # the render over it
+        console.print(f"[yellow]Music: could not scan {Path(src).name} for "
+                      f"silence ({e}); looping it as it is.[/]")
+        return []
     log = r.stderr or ""
     starts = [float(x) for x in _re.findall(r"silence_start:\s*([-\d.]+)", log)]
     ends = [float(x) for x in _re.findall(r"silence_end:\s*([-\d.]+)", log)]

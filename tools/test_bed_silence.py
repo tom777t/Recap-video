@@ -12,6 +12,8 @@ MUSIC_BED_MAX_SILENCE_SEC before the loop.
   LOOP-HAS-MUSIC   built 40s track: no 3s silence with the cut bed; the raw
                    bed (control) leaves one
   RESOLVE-USES-IT  resolve_music takes the bed through playable_bed
+  NO-FFMPEG        when ffmpeg cannot run, the bed is looped as it is - the
+                   scan never stops a render (gate_selftest caught a crash)
 
     python tools/test_bed_silence.py
 """
@@ -97,6 +99,9 @@ def main() -> int:
                     f"throughout; raw bed (control): "
                     f"{'goes silent' if raw_sil else 'no silence?'}"))
 
+        got = M.playable_bed("no-such-ffmpeg-binary", pdir, bed)
+        res.append(("NO-FFMPEG", got == bed,
+                    "an unrunnable ffmpeg gives the bed back unchanged"))
         src = (ROOT / "pipeline" / "music.py").read_text(encoding="utf-8")
         res.append(("RESOLVE-USES-IT",
                     "bed = playable_bed(ff, pdir, bed_file(pdir))" in src,

@@ -33,7 +33,7 @@ Then decide, for EVERY beat in the beat map, in order:
   never two in the same act).
 - why: a few words - anchor / bridge / drop / reveal / climax.
 
-Then a word budget per act (their sum inside the word band below), the
+Then a word budget per act (their sum near the word target below - more only when the film needs it, never past its limit), the
 TITLE - a premise with a verb ([role] + [extraordinary premise stated as
 fact] + [withheld consequence]), never "<film> (<year>)" - and the HOOK: the
 first line, spoken over the intro montage (no clip window), its opening

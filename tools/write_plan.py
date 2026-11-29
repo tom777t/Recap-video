@@ -78,6 +78,20 @@ def word_band(project: str) -> tuple:
     return int(mn / k * wpm), int(top / k * wpm)
 
 
+def word_limit(project: str):
+    """The most words the recap may have: RECAP_RUNTIME_PCT_HI of the film,
+    the only runtime bar that blocks (owner, 29 Nov - the minutes in
+    word_band() are a target). None when the film's length is unknown."""
+    from pipeline.draft import _film_duration
+    film = _film_duration(project)
+    if not film:
+        return None
+    wpm = float(getattr(config, "TTS_WORDS_PER_MINUTE", 210) or 210)
+    k = float(getattr(config, "RECAP_RUNTIME_RENDER_OVER_DRAFT", 1.0))
+    phi = float(getattr(config, "RECAP_RUNTIME_PCT_HI", 25.0))
+    return int(film / 60.0 * phi / 100.0 / k * wpm)
+
+
 def _quotas() -> bool:
     return bool(getattr(config, "STYLE_QUOTA_FLOORS", False))
 
@@ -174,10 +188,16 @@ PLAN_SCHEMA = {
 def plan_user(project: str, pdir: Path, tool, read) -> str:
     lo, hi = word_band(project)
     ab = act_beats(project, tool)
-    band = (f"WORD BAND for the whole recap: {lo}-{hi} words (the runtime "
-            f"band x {getattr(config, 'TTS_WORDS_PER_MINUTE', 210)} WPM, "
-            f"converted by the measured render factor)" if lo else
-            "WORD BAND: unknown (no film length) - plan about 3200 words")
+    lim = word_limit(project)
+    band = (f"WORD TARGET for the whole recap: about {lo}-{hi} words (a "
+            f"{getattr(config, 'RECAP_RUNTIME_MIN_MINUTES', 14):.0f}-"
+            f"{getattr(config, 'RECAP_RUNTIME_MAX_MINUTES', 19):.0f} min "
+            f"video). It is a target, not a limit: a film that needs more "
+            f"can have more, up to {lim} words "
+            f"({getattr(config, 'RECAP_RUNTIME_PCT_HI', 25):.0f}% of the "
+            f"film on screen - beyond that it reads as the film, not a "
+            f"recap of it)" if lo else
+            "WORD TARGET: unknown (no film length) - plan about 3200 words")
     acts = "\n".join(f"- act {k}: {', '.join(v)}" for k, v in ab.items())
     return "\n\n".join([
         thresholds_text(), band, "ACTS (the beats each act writer gets):\n"
@@ -498,10 +518,12 @@ def validate_plan(plan: dict, project: str, pdir: Path, ab: dict) -> list:
         if unsaid:
             v.append(f"story point(s) on a beat with no line: {unsaid[:8]}")
     # words in band
-    lo, hi = word_band(project)
+    lim = word_limit(project)
     tot = sum(int(a.get("word_budget") or 0) for a in plan.get("acts") or [])
-    if lo and not lo <= tot <= hi:
-        v.append(f"act word budgets total {tot}, outside the band {lo}-{hi}")
+    if lim and tot > lim:
+        v.append(f"act word budgets total {tot}, over the {lim}-word limit "
+                 f"({getattr(config, 'RECAP_RUNTIME_PCT_HI', 25):.0f}% of "
+                 f"the film on screen)")
     acts = {int(a.get("act")) for a in plan.get("acts") or []
             if str(a.get("act")).isdigit()}
     if acts != set(ab):

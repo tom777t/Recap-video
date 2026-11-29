@@ -1278,8 +1278,9 @@ def runtime_findings(project: str, errs: list) -> list:
     run over their slot (or all its narrated lines), with how many words to
     cut. Without it resolve stopped on "draft-wide gate error(s) name no
     line" with the video three minutes over the ceiling."""
-    if not any("[RUNTIME-BAND]" in e and ("BLOCK" in e or "ceiling" in e)
-               for e in errs):
+    # errs are the draft's FATAL causes only; [RUNTIME-BAND] is fatal only
+    # over the share of the film (the minutes warn - owner, 29 Nov)
+    if not any("[RUNTIME-BAND]" in e for e in errs):
         return []
     import write_plan as WP
     import write_slots as WS
@@ -1293,7 +1294,7 @@ def runtime_findings(project: str, errs: list) -> list:
                for a in plan.get("acts") or []}
     owner = act_of_lines(pdir)
     slot_of = slots_of_lines(pdir, owner)
-    _lo, top = WP.word_band(project)
+    top = WP.word_limit(project)
     lines = [l for l in draft.get("lines") or []
              if str(l.get("narration") or "").strip()]
     total = sum(len(str(l["narration"]).split()) for l in lines)

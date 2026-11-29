@@ -234,13 +234,31 @@ VOICE_RATE_MIN_WORDS = 6
 # below the shortest. ABOVE the band blocks because that is the direction the
 # draft actually drifts and the direction the viewer complained about; below is
 # a warning because a film can honestly have less to say.
-RECAP_RUNTIME_MAX_MINUTES = 19.0
-RECAP_RUNTIME_MIN_MINUTES = 14.0
+#
+# Owner, 29 Nov 2026: "runtime band nên tùy ... không cần gò bó quá chặt" -
+# a film can want 14 minutes or 24. The MINUTES are now a TARGET for the
+# plan and the writer, warned about and never blocking; what blocks is how
+# much of the FILM the recap shows (RECAP_RUNTIME_PCT_HI below, the same
+# number as pipeline/reuse.py's film-shown bar), because that is what makes
+# a recap read as the film re-posted. pipeline/reuse.py says why minutes
+# are not the line: no length makes a recap safe, commentary does.
+RECAP_RUNTIME_MAX_MINUTES = 19.0       # target, warning only
+RECAP_RUNTIME_MIN_MINUTES = 14.0       # target, warning only
 # The out-of-domain share guard. Shipped renders reach 15.0% at most; 20% is
 # deliberately loose because it exists only to catch a film far shorter than
 # anything measured, where the absolute band alone would pass a recap that
 # retells most of the picture.
-RECAP_RUNTIME_PCT_HI = 20.0
+# BLOCKS: the predicted finished recap as a share of the film - the draft
+# stage's view of how much of the picture goes on screen (a recap is footage
+# under narration, so its length IS the footage shown). Shipped renders show
+# 7.1-21.5% of their film (Double Life, a 70-min film, the top).
+RECAP_RUNTIME_PCT_HI = 25.0
+# The render measures the same three things on the real file
+# (pipeline/reuse.py, [FILM-REUSE]): unique film seconds on screen, film with
+# no narrator, and the longest such run. Shipped: 7.1-21.5%, 0-21.5%, 0-28 s.
+RECAP_FILM_SHARE_MAX = 25.0
+RECAP_UNNARRATED_SHARE_MAX = 15.0
+RECAP_RAW_RUN_MAX_SEC = 30.0
 # Warning only. The lowest shipped render that is not the excluded outlier
 # sits at 9.6%, so a floor of 15.0% (the old value) declared seven of the nine
 # shipped renders out of band.

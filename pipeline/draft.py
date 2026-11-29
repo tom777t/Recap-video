@@ -3166,23 +3166,26 @@ def _run_phase1_audits(project, pdir):
             _mn = float(getattr(_cfg3, "RECAP_RUNTIME_MIN_MINUTES", 14.0))
             _plo = float(getattr(_cfg3, "RECAP_RUNTIME_PCT_LO", 9.0))
             _phi = float(getattr(_cfg3, "RECAP_RUNTIME_PCT_HI", 20.0))
-            _why = []
-            if _pred > _mx:
-                _why.append(f"{_pred:.1f} min over the {_mx:.0f} min ceiling")
+            # Owner, 29 Nov: the length is the film's business; only how
+            # much of the FILM goes on screen blocks (config.py).
             if _pct > _phi:
-                _why.append(f"{_pct:.0f}% over the {_phi:.0f}% share guard "
-                            f"(the out-of-domain check, for films shorter "
-                            f"than anything calibrated)")
-            if _why:
                 _rt_over = (f"est. {_est_min:.1f} min of narration -> "
-                            f"{_pred:.1f} min finished (x{_k:.3f}, measured): "
-                            + "; ".join(_why))
+                            f"{_pred:.1f} min finished (x{_k:.3f}, measured) "
+                            f"= {_pct:.0f}% of a {_film_min:.0f}-min film, "
+                            f"over the {_phi:.0f}% share")
                 console.print(
-                    f"[red][RUNTIME-BAND][/] {_rt_over}. Shipped renders run "
-                    f"15.0-18.8 min. Cut connective tissue - bridges, "
-                    f"commentary and restatement - and leave the anchors "
-                    f"their dwell. THIS BLOCKS.")
+                    f"[red][RUNTIME-BAND][/] {_rt_over}. That much of the "
+                    f"picture reads as the film, not a recap of it. Cut "
+                    f"connective tissue - bridges and restatement - and "
+                    f"leave the anchors their dwell. THIS BLOCKS.")
                 sev = "hard"
+            elif _pred > _mx:
+                console.print(
+                    f"[yellow][RUNTIME-BAND][/] est. {_est_min:.1f} min -> "
+                    f"{_pred:.1f} min finished, past the {_mx:.0f} min "
+                    f"target ({_pct:.0f}% of a {_film_min:.0f}-min film, "
+                    f"under the {_phi:.0f}% share). A target, not a limit - "
+                    f"warning only.")
             elif _pred < _mn or _pct < _plo:
                 console.print(
                     f"[yellow][RUNTIME-BAND][/] est. {_est_min:.1f} min -> "

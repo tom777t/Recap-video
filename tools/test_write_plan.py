@@ -225,7 +225,7 @@ def test_plan_revision():
                        "carried a contour one code should have fixed, or the "
                        "plan was not written")
     if "anchor" not in c.calls[0]["messages"][0]["content"].lower() \
-            or "WORD BAND" not in c.calls[0]["messages"][0]["content"]:
+            or "WORD TARGET" not in c.calls[0]["messages"][0]["content"]:
         return False, "plan request lacks angle / band"
     (PDIR / "plan.json").unlink()
     c2 = Client(lambda p, n: msg(flat))

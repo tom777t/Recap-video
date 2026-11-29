@@ -2841,6 +2841,36 @@ def render(project: str, draft: dict,
              why=("a soft, PROVISIONAL band from 4 films - a film may "
                   "honestly want a different length"))
 
+    # ---- FILM-REUSE: how much of the FILM the recap puts on screen ----------
+    # Owner, 29 Nov: the length is free, but the video must read as a recap,
+    # not the film re-posted (pipeline/reuse.py). Reported, never blocking at
+    # this stage: the draft gate already blocks the share, and the owner
+    # judges the rest at the watch.
+    try:
+        from pipeline import reuse as _reuse
+        _rm = _reuse.measure([(u["a"], u["b"]) for u in used_footage.items],
+                             draft.get("lines") or [], _src_dur, _out_dur)
+        _rp = _reuse.problems(_rm, config)
+        _rep.add("FILM-REUSE", not _rp,
+                 (f"{_rm['film shown (%)']}% of the film on screen, "
+                  f"{_rm['unnarrated (%)']}% of the video with no narrator, "
+                  f"longest run {_rm['longest raw run (s)']:.0f}s"
+                  + ("" if not _rp else " - " + "; ".join(_rp))),
+                 numbers=dict(_rm, **{
+                     "bar film shown (%)": config.RECAP_FILM_SHARE_MAX,
+                     "bar unnarrated (%)": config.RECAP_UNNARRATED_SHARE_MAX,
+                     "bar longest run (s)": config.RECAP_RAW_RUN_MAX_SEC}),
+                 findings=list(_rp), fatal=False,
+                 why=("how much of the film the recap shows, how much plays "
+                      "with no narrator, and the longest such run - what "
+                      "makes a recap read as the film re-posted"))
+        console.print(f"[FILM-REUSE] {_rm['film shown (%)']}% of the film on "
+                      f"screen, {_rm['unnarrated (%)']}% unnarrated, longest "
+                      f"{_rm['longest raw run (s)']:.0f}s"
+                      + ("".join(f"\n    {x}" for x in _rp)))
+    except Exception as _re:
+        _rep.add("FILM-REUSE", None, f"could not measure: {_re}", fatal=False)
+
     # ---- VOICE RATE, measured on the audio that was actually used -----------
     try:
         _vw = _vd = 0.0
