@@ -1,0 +1,31 @@
+# Line endings: the repository stores LF, every checkout gets LF.
+#
+# Without this file the owner's Windows checkout (core.autocrlf=true) and
+# Python's text mode on Windows (which writes CRLF) disagreed with the LF
+# files here: config/voice_profiles.json was committed with CRLF, `git pull`
+# then refused over a "local change" that was byte-for-byte the same text,
+# and a VM copy showed 52 files "modified" that nobody had touched. `git
+# status` also printed "LF will be replaced by CRLF" warnings, which ended
+# run.ps1 under Windows PowerShell 5.1 (see Invoke-Native in run.ps1).
+#
+# eol=lf on every text file makes the result the same on every machine.
+# Python, PowerShell 5.1 and 7, and every editor in use read LF.
+# tools/test_line_endings.py checks this file and the index.
+* text=auto eol=lf
+
+# Media and archives are never text, whatever their content looks like.
+*.mp3  binary
+*.mp4  binary
+*.mkv  binary
+*.wav  binary
+*.m4a  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.gif  binary
+*.zip  binary
+*.npz  binary
+*.npy  binary
+*.pt   binary
+*.onnx binary
