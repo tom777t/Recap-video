@@ -92,6 +92,45 @@ function Run-Waiting {
     }
 }
 
+# Chay mot lenh ngoai (python, git) ma CAN gom ca stderr. Windows PowerShell
+# 5.1 voi $ErrorActionPreference = 'Stop': he co redirect 2>&1 hay 2>$null
+# la moi dong stderr thanh mot loi DUNG SCRIPT (NativeCommandError) - ke ca
+# mot dong "warning: LF will be replaced by CRLF" cua git status, hay mot
+# FutureWarning cua thu vien Python. Ham nay ha xuong 'Continue' chi trong
+# luc chay lenh do. QUY TAC (tools\test_runps1.py kiem): moi redirect 2>
+# trong file nay phai nam trong ham nay.
+#   -DropStderr  bo stderr (vd git: canh bao khong duoc tinh la mot file)
+#   -Last N      in N dong cuoi (stdout + stderr) ra man hinh, khong tra ve
+# Exit code cua lenh nam trong $script:NativeCode.
+function Invoke-Native {
+    param([string]$Exe, [string[]]$NativeArgs, [int]$Last = 0,
+          [switch]$DropStderr)
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($DropStderr) {
+            $lines = @(& $Exe @NativeArgs 2>$null | ForEach-Object { "$_" })
+        }
+        else {
+            $lines = @(& $Exe @NativeArgs 2>&1 | ForEach-Object { "$_" })
+        }
+        $code = $LASTEXITCODE
+    }
+    catch {
+        $lines = @("$_")
+        $code = 1
+    }
+    finally {
+        $ErrorActionPreference = $old
+    }
+    $script:NativeCode = $code
+    if ($Last -gt 0) {
+        $lines | Select-Object -Last $Last | ForEach-Object { Write-Host $_ }
+        return
+    }
+    return $lines
+}
+
 function Need-File ($path, $hint) {
     if (-not (Test-Path $path)) {
         Bad "thieu $path"
@@ -119,10 +158,15 @@ Write-Host "`nRECAP PIPELINE  -  project: $Project  -  bat dau tu: $From" -Foreg
 # Code chua day len GitHub: canh bao moi lan chay. Da tung mat ~1 thang code
 # vi khong ai nhac. Chi xet CODE (projects/ la du lieu phim, o lai may).
 if (Get-Command git -ErrorAction SilentlyContinue) {
-    $dirty = @(git status --porcelain -- pipeline tools config prompts docs recap.py run.ps1 2>$null)
+    $dirty = @(Invoke-Native git @('status', '--porcelain', '--', 'pipeline', 'tools',
+                                   'config', 'prompts', 'docs', 'recap.py', 'run.ps1') -DropStderr |
+               Where-Object { $_ })
     $ahead = 0
-    $up = git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>$null
-    if ($LASTEXITCODE -eq 0 -and $up) { $ahead = [int](git rev-list --count "$up..HEAD" 2>$null) }
+    $up = @(Invoke-Native git @('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}') -DropStderr)
+    if ($script:NativeCode -eq 0 -and $up.Count -gt 0 -and $up[0]) {
+        $n = @(Invoke-Native git @('rev-list', '--count', "$($up[0])..HEAD") -DropStderr)
+        if ($script:NativeCode -eq 0 -and $n.Count -gt 0 -and $n[0] -match '^\d+$') { $ahead = [int]$n[0] }
+    }
     if ($dirty.Count -gt 0 -or $ahead -gt 0) {
         Warn "CANH BAO: code chua len GitHub - $($dirty.Count) file code dang sua chua commit, $ahead commit chua push."
         Warn "  (git status de xem; KHONG push du lieu phim trong projects\ - .gitignore da chan san)"
@@ -961,8 +1005,8 @@ if (Should 'verify') {
     # Empty history prints NOT RUN. Recorded by tools/ship.py at upload.
     if (Test-Path 'tools\check_variation.py') {
         Write-Host "  > python tools\check_variation.py $Project" -ForegroundColor DarkGray
-        python tools\check_variation.py $Project 2>&1 | Select-Object -Last 10
-        if ($LASTEXITCODE -eq 3) {
+        Invoke-Native python @('tools\check_variation.py', $Project) -Last 10
+        if ($script:NativeCode -eq 3) {
             Halt "HUMAN-VARIATION - opening giong video truoc, tra loi truoc khi tiep tuc" @(
                 "check_variation bao [OPEN-ECHO] [STOP]: phan mo cua video nay"
                 "giong video vua ship theo cach nguoi xem thay duoc."
@@ -978,7 +1022,7 @@ if (Should 'verify') {
 
     if (Test-Path 'tools\diag_offset.py') {
         Write-Host "  > python tools\diag_offset.py $Project" -ForegroundColor DarkGray
-        python tools\diag_offset.py $Project 2>&1 | Select-Object -Last 6
+        Invoke-Native python @('tools\diag_offset.py', $Project) -Last 6
     }
 
     Halt "XEM VIDEO - checkpoint nguoi #2, khong bo duoc" @(
