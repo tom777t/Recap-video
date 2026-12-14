@@ -151,13 +151,15 @@ def _norm(s: str) -> str:
 
 
 def holder_hits(holders: list, records: list) -> list:
-    """Ledger records whose claimant is one of these holders (either name
-    contained in the other, case and punctuation ignored)."""
-    hs = [_norm(h) for h in holders or [] if _norm(h)]
+    """Ledger records whose claimant is one of these holders: the words of
+    one name are all among the words of the other ('Bigscreen Pictures' =
+    'Bigscreen Pictures LLC'), case and punctuation ignored. Whole words,
+    so a claimant 'SME' is not 'Smeagol Films'."""
+    hs = [set(_norm(h).split()) for h in holders or [] if _norm(h)]
     out = []
     for r in records or []:
-        c = _norm(r.get("claimant", ""))
-        if c and any(h in c or c in h for h in hs):
+        c = set(_norm(r.get("claimant", "")).split())
+        if c and any(h <= c or c <= h for h in hs):
             out.append(r)
     return out
 

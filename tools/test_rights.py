@@ -10,6 +10,8 @@ render maps to (pipeline/rights.py, tools/claims.py, tools/probe_film.py).
                   STOP, then OK with accept_risk; a holder the ledger saw
                   Block -> STOP; public_domain without evidence -> STOP;
                   an unknown lane -> BAD; a filled medium lane -> OK
+  HOLDER-WORDS    holder and claimant match on whole words: 'Bigscreen
+                  Pictures' = 'Bigscreen Pictures LLC', 'SME' != 'Smeagol Films'
   WHERE           claimed output seconds -> the timeline lines (and the
                   intro) they cover
   FIX-AUDIO       an audio match on the film's track -> those lines get
@@ -157,6 +159,14 @@ def t_check(tmp: Path):
                 + ("" if ok else f" | {l3} | {l6}"))
 
 
+def t_holder_words():
+    recs = [{"claimant": "SME"}, {"claimant": "Bigscreen Pictures LLC"}]
+    got = (len(R.holder_hits(["Smeagol Films"], recs)),
+           len(R.holder_hits(["Bigscreen Pictures"], recs)),
+           len(R.holder_hits(["sme"], recs)))
+    return got == (0, 1, 1), f"(smeagol, bigscreen, sme) -> {got}"
+
+
 def t_where():
     h = R.where(TIMELINE, [(5.0, 12.0), (31.0, 45.0)])
     ok = (h[0]["intro"] and h[0]["lines"] == [1]
@@ -288,7 +298,8 @@ def t_runps1():
 def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="rights_t_"))
     tests = [("RANGES", t_ranges), ("LEDGER", lambda: t_ledger(tmp)),
-             ("CHECK", lambda: t_check(tmp)), ("WHERE", t_where),
+             ("CHECK", lambda: t_check(tmp)),
+             ("HOLDER-WORDS", t_holder_words), ("WHERE", t_where),
              ("FIX-AUDIO", t_fix_audio), ("FIX-MUSIC", t_fix_music),
              ("FIX-FILMSPEAKS", t_fix_filmspeaks), ("FIX-BLOCK", t_fix_block),
              ("STATUS", t_status), ("PROBE", t_probe), ("RUNPS1", t_runps1)]
