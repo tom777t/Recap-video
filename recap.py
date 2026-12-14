@@ -527,6 +527,7 @@ def cmd_package(args):
     from pipeline import package
     package.make_thumbnail(args.project, args.at, args.thumb_text, sub=args.sub)
     package.write_titles(args.project)
+    package.write_description(args.project)
 
 
 def cmd_clean(args):

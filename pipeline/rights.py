@@ -197,13 +197,15 @@ TEMPLATE = {
     "holders": [],
     "evidence": "",
     "accept_risk": False,
+    "watch_url": "",
     "_help": ("lane: one of config/lanes.json. basis: unknown | "
               "public_domain | permission | licensed. holders: the studio / "
               "distributor names (Wikipedia infobox 'Distributed by', and "
               "the Studio claimant name once known). evidence: for "
               "public_domain the reason and a link; for permission the "
               "email or contract. accept_risk: true only after reading why "
-              "the check stopped."),
+              "the check stopped. watch_url: the film's official release "
+              "(it goes into description.txt)."),
 }
 
 

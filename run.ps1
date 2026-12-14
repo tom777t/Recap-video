@@ -1069,8 +1069,15 @@ if (Should 'verify') {
         Invoke-Native python @('tools\diag_offset.py', $Project) -Last 6
     }
 
+    # Mo ta video (description.txt): recap + review, phim cua ai, link xem
+    # phim chinh thuc. Nguoi review YPP va nha phat hanh deu doc phan nay.
+    # (Python code in single quotes only: PS 5.1 drops " inside a native arg)
+    Invoke-Native python @('-c', 'import sys; sys.path.insert(0, ''.''); from pipeline import package; package.write_description(sys.argv[1])', $Project) -Last 3
+
     Halt "XEM VIDEO - checkpoint nguoi #2, khong bo duoc" @(
         "$Pdir\final.mp4"
+        "$Pdir\description.txt  (dien watch_url trong rights.json neu con trong)"
+        "Sau khi upload: ghi ket qua Checks bang tools\claims.py add --stage final"
         ""
         "Sau phim lien tiep, mat nguoi tim ra thu moi gate bo qua."
         ""

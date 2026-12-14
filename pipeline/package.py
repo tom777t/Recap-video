@@ -151,6 +151,70 @@ def _title_options(draft: dict) -> list:
     return uniq
 
 
+WATCH_PLACEHOLDER = "<OFFICIAL LINK - fill in before publishing>"
+
+
+def description_text(facts: dict, rights: dict, title: str = "") -> str:
+    """The video description: what it is (a recap AND a review), whose film
+    it is, and where to watch the film itself.
+
+    Reviewers judge a channel partly on its descriptions (YouTube's
+    monetization review reads them), and a distributor deciding whether to
+    allowlist the channel reads them too: a credit and a link to the
+    official release is what turns a recap into promotion for them. It is
+    a credit, not a legal shield - no 'fair use' wording, which proves
+    nothing and reads as boilerplate."""
+    name = str(facts.get("title") or "").strip()
+    year = facts.get("year")
+    film = f"{name} ({year})" if name and year else (name or "this film")
+    owners = [str(h).strip() for h in (rights.get("holders") or [])
+              if str(h).strip()]
+    studio = str(facts.get("studio") or "").strip()
+    if studio and studio.lower() not in (o.lower() for o in owners):
+        owners.insert(0, studio)
+    out = []
+    if title:
+        out += [title, ""]
+    out += [f"A full recap and review of {film} - the story in our own "
+            f"words, and what we think of it. Full spoilers.", ""]
+    out.append(f"Film: {film}")
+    if facts.get("director"):
+        out.append(f"Director: {facts['director']}")
+    if owners:
+        out.append(f"Studio / distributor: {', '.join(owners)}")
+    out.append(f"Watch the film: {rights.get('watch_url') or WATCH_PLACEHOLDER}")
+    out += ["", f"The film and its footage belong to "
+                f"{', '.join(owners) if owners else 'their owners'}.",
+            "Narration voice: synthetic (text-to-speech)."]
+    return "\n".join(out) + "\n"
+
+
+def write_description(project: str) -> Path:
+    pdir = config.project_dir(project)
+    out = pdir / "description.txt"
+
+    def _j(name):
+        try:
+            return json.loads((pdir / name).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return {}
+    facts, rights, draft = _j("film_facts.json"), _j("rights.json"), \
+        _j("draft.json")
+    opts = _title_options(draft)
+    text = description_text(facts, rights, opts[0] if opts else "")
+    out.write_text(text, encoding="utf-8")
+    missing = [w for w, ok in (("film_facts.json", bool(facts)),
+                               ("rights.json holders", bool(
+                                   rights.get("holders"))),
+                               ("watch_url in rights.json",
+                                bool(rights.get("watch_url"))))
+               if not ok]
+    console.print(f"[green]Description:[/] {out}"
+                  + (f" [yellow](missing: {', '.join(missing)})[/]"
+                     if missing else ""))
+    return out
+
+
 def write_titles(project: str, channel: str = config.CHANNEL_NAME) -> Path:
     pdir = config.project_dir(project)
     out = pdir / "titles.txt"

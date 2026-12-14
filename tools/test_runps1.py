@@ -17,6 +17,11 @@ inside Invoke-Native, which lowers the preference only around the call.
   DEFINED-BEFORE-USE     every function the script calls is defined above
                          its first call (a PowerShell script runs top-down);
                          a copy that calls Invoke-Native first fails it
+  PYTHON-C-QUOTES        no double quote in Python code given to python -c:
+                         PS 5.1 drops a " inside a native argument, so
+                         sys.path.insert(0, ".") arrives as (0, .); three
+                         controls (array form, "..." form, @"..."@ form)
+                         are caught
   ASCII-ONLY             no byte above 127: PS 5.1 reads a BOM-less script
                          as the ANSI code page, so a Vietnamese letter in a
                          string turns into mojibake or breaks the quoting;
@@ -206,6 +211,60 @@ def used_before_defined(src: str) -> list:
     return probs
 
 
+def _arg_after(src: str, i: int) -> tuple[str, str] | None:
+    """(quote kind, content) of the PowerShell string literal starting at
+    or after index i (spaces skipped)."""
+    n = len(src)
+    while i < n and src[i] in " \t":
+        i += 1
+    if src.startswith("@\"", i) or src.startswith("@'", i):
+        q = src[i + 1]
+        m = re.compile(r"(?m)^" + re.escape(q) + "@").search(src, i + 2)
+        return (("@" + q), src[i + 2:m.start()] if m else src[i + 2:])
+    if i < n and src[i] in "'\"":
+        q = src[i]
+        j = i + 1
+        while j < n:
+            if q == '"' and src[j] == "`":
+                j += 2
+                continue
+            if src[j] == q:
+                if j + 1 < n and src[j + 1] == q:
+                    j += 2
+                    continue
+                break
+            j += 1
+        return (q, src[i + 1:j])
+    return None
+
+
+def python_c_quotes(src: str) -> list:
+    """Python code handed to `python -c` that carries a double quote.
+    Windows PowerShell 5.1 does not escape a " inside an argument to a
+    native program: python receives the code with the quote gone, and
+    `sys.path.insert(0, ".")` arrives as `sys.path.insert(0, .)`."""
+    mask, _ = code_mask(src)
+    probs = []
+    # `python -c X` is code (read from the mask); the array form
+    # `python @('-c', X)` has '-c' inside a string, so it is read from the
+    # source and kept only where `python @(` itself is code
+    hits = list(re.finditer(r"python\s+-c\b", mask))
+    hits += [m for m in re.finditer(r"python\s+@\(\s*'-c'\s*,", src)
+             if mask[m.start():m.start() + 6] == "python"]
+    for m in hits:
+        got = _arg_after(src, m.end())
+        if not got:
+            continue
+        kind, body = got
+        # in a '...' literal, '' is one quote; in "..." `" and "" are quotes
+        text = body.replace("''", "'") if kind in ("'", "@'") else body
+        if '"' in text:
+            line = src.count("\n", 0, m.start()) + 1
+            probs.append(f"line {line}: python -c code contains a double "
+                         f"quote")
+    return probs
+
+
 def non_ascii(raw: bytes) -> list:
     out = []
     for k, line in enumerate(raw.split(b"\n"), 1):
@@ -253,6 +312,16 @@ def main() -> int:
     res.append(("DEFINED-BEFORE-USE", not good and bool(bad),
                 f"run.ps1: {good or 'every call after its definition'}; "
                 f"control -> {bad}"))
+
+    # ---- PYTHON-C-QUOTES ---------------------------------------------------
+    good = python_c_quotes(src)
+    bad = python_c_quotes(
+        "Invoke-Native python @('-c', 'import sys; sys.path.insert(0, \".\")', $P)\n"
+        "$x = python -c \"print(`\"hi`\")\"\n"
+        "$y = python -c @\"\nprint(\"a\")\n\"@\n")
+    res.append(("PYTHON-C-QUOTES", not good and len(bad) == 3,
+                f"run.ps1: {good or 'no double quote in python -c code'}; "
+                f"controls -> {len(bad)}/3 caught"))
 
     # ---- ASCII-ONLY -------------------------------------------------------
     good = non_ascii(raw)
