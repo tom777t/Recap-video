@@ -99,3 +99,8 @@ music_library/
 
 # voice profiles measured on this machine (pipeline/calibration.py)
 config/voice_profiles.local.json
+
+# Rights data per film (tools/claims.py, tools/probe_film.py): holder names
+# and probe maps are business data, and the repo is public.
+projects/*/rights.json
+projects/*/rights_probe.json

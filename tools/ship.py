@@ -52,6 +52,16 @@ def main() -> int:
 
     snap = V.record(a.project, lane=a.lane, claim_status=a.claim,
                     claimant=a.claimant)
+    # the same outcome in the rights ledger (tools/claims.py report counts
+    # it per claimant and lane); segments and match type go in with
+    # tools/claims.py add --stage published when Studio lists them
+    if a.claim in ("none", "monetize", "block"):
+        from pipeline import rights as R
+        try:
+            R.record(a.project, a.claimant or "", a.claim, stage="published",
+                     lane=a.lane or "", film=snap.get("title", ""))
+        except ValueError as e:
+            print(f"  rights ledger: not recorded ({e})")
     print(f"shipped: {a.project} at {snap['shipped_at']}")
     print(f"history: {V.HISTORY}")
     print(f"claims : {V.CLAIMS} (lane={a.lane or '-'}, "

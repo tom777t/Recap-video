@@ -159,7 +159,12 @@ def film_audio_lines(draft: dict) -> set:
         else:
             _flush()
     _flush()
-    return {i for i in out if i is not None}
+    # `film_audio: false` on a line takes it OUT, after the run is judged:
+    # a Content ID audio match on the film's track at that line
+    # (tools/claims.py fix) mutes it there and nowhere else - the run the
+    # line sat in keeps its sound.
+    off = {ln.get("id") for ln in lines if ln.get("film_audio") is False}
+    return {i for i in out if i is not None and i not in off}
 
 
 def film_audio_windows(draft: dict) -> list:

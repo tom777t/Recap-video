@@ -1,0 +1,41 @@
+{
+  "_comment": "Content lanes for choosing a film (pipeline/rights.py check). risk: low | medium | high | dead. A dead lane stops the run before ingest unless the film's rights.json sets accept_risk. These are STARTING values from the 2026 platform-risk advisory and the public cases named in 'why'; the channel's own ledger (tools/claims.py report) replaces them as Checks results accumulate.",
+  "lanes": {
+    "public-domain": {
+      "risk": "low",
+      "why": "no owner left; US: works published before 1931 (before 1932 from 1 Jan 2027) or never renewed. A claim on it is disputed with the evidence in rights.json"
+    },
+    "indie-permission": {
+      "risk": "low",
+      "why": "the distributor allowlisted the channel or gave written permission - keep the email or contract as evidence"
+    },
+    "dtv-thriller": {
+      "risk": "medium",
+      "why": "direct-to-video thriller / horror: many distributors Monetize or are not in Content ID; test with a probe before the full run"
+    },
+    "tv-movie": {
+      "risk": "medium",
+      "why": "Lifetime-style TV movies: same as dtv-thriller"
+    },
+    "cn-web-film": {
+      "risk": "high",
+      "why": "Chinese web films: China is a Berne member; iQiyi licenses re-edits only on Chinese platforms; Tencent won 89.1M RMB from Kuaishou over cut-downs (Aug 2025)"
+    },
+    "other": {
+      "risk": "medium",
+      "why": "not classified - probe first"
+    },
+    "current-blockbuster": {
+      "risk": "dead",
+      "why": "in cinemas or newly streaming: owners Block, manual takedowns follow"
+    },
+    "major-catalog": {
+      "risk": "dead",
+      "why": "Lionsgate / MGM / Warner catalogs: the advisory's dead zone"
+    },
+    "anime": {
+      "risk": "dead",
+      "why": "KADOKAWA unmasked three recap channels in a US court; fair use rejected (N.D. Cal., Jul 2026, on appeal)"
+    }
+  }
+}

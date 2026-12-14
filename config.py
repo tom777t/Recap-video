@@ -259,6 +259,12 @@ RECAP_RUNTIME_PCT_HI = 25.0
 RECAP_FILM_SHARE_MAX = 25.0
 RECAP_UNNARRATED_SHARE_MAX = 15.0
 RECAP_RAW_RUN_MAX_SEC = 30.0
+# A Content ID Block on the PICTURE on more than this many separate segments,
+# or on more than this share of the finished video, is the owner's policy on
+# the film, not on a scene: tools/claims.py fix says "drop-film" instead of
+# "rebind" (other shots of the same film meet the same reference file).
+RIGHTS_BLOCK_SEGMENTS_FILM = 3
+RIGHTS_BLOCK_SHARE_FILM = 0.10
 # Warning only. The lowest shipped render that is not the excluded outlier
 # sits at 9.6%, so a floor of 15.0% (the old value) declared seven of the nine
 # shipped renders out of band.

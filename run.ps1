@@ -197,6 +197,29 @@ if ($LASTEXITCODE -ne 0) {
 # 1. INGEST
 # --------------------------------------------------------------------------- #
 if (Should 'ingest') {
+    Say "0. QUYEN PHIM (truoc moi viec)"
+    # Kenh dau tien bi claim va 0 view: chu phim dat Block, va chi biet SAU
+    # khi lam xong ca video. rights.json (lane, chu quyen, can cu) + so claim
+    # cua kenh tra loi truoc: lane chet, hay chu quyen da tung Block.
+    & python tools\claims.py check $Project | Out-Host
+    $rc = $LASTEXITCODE
+    $again = ".\run.ps1 -Project $Project"
+    if ($Source) { $again += " -Source ""$Source""" }
+    if ($Wiki) { $again += " -Wiki ""$Wiki""" }
+    if ($rc -eq 2) {
+        Halt "QUYEN PHIM - can nguoi quyet truoc khi lam phim nay" @(
+            "Doc cac dong RIGHTS o tren. File: $Pdir\rights.json"
+            "  lane      mot trong config\lanes.json"
+            "  basis     unknown | public_domain | permission | licensed"
+            "  holders   hang phim / nha phat hanh (Wikipedia: 'Distributed by')"
+            "  evidence  can cu (public domain: ly do + link; permission: email)"
+            "Lane chet hoac chu quyen da Block: chon phim khac, hoac dat"
+            "accept_risk: true sau khi da doc ly do."
+        ) $again
+        exit 0
+    }
+    if ($rc -ne 0) { Bad "rights.json sai - sua theo dong RIGHTS o tren"; exit 1 }
+
     Say "1. INGEST"
 
     if ((Test-Path "$Pdir\transcript.json") -and -not $Force) {
@@ -260,6 +283,15 @@ for x in s[len(s)//3 : len(s)//3 + 8]:
         Warn "Lam lai bang VAD + phat hien ngon ngu theo chunk:"
         Warn "  python tools\retranscribe.py $Project --model medium"
         Warn "  (chay duoc thanh nhieu lat: them --minutes N)"
+    }
+
+    # ---- [RIGHTS-PROBE] --------------------------------------------------
+    # Vai phut phim da cho biet chu phim co Block khong. Lam ngay o day de
+    # ban upload Private va doi Checks TRONG LUC pipeline chay tiep.
+    if (-not (Test-Path "$Pdir\rights_probe.mp4")) {
+        & python tools\probe_film.py $Project | Out-Host
+        if ($LASTEXITCODE -ne 0) { Warn "khong tao duoc rights_probe.mp4 (xem tren) - khong chan" }
+        else { Warn "Upload rights_probe.mp4 o che do PRIVATE, ghi ket qua Checks, roi XOA video do." }
     }
 }
 
@@ -960,6 +992,18 @@ if (Should 'voice') {
 # --------------------------------------------------------------------------- #
 if (Should 'render') {
     Say "9. RENDER"
+
+    # Ket qua Checks cua ban probe (neu co) TRUOC khi ton thoi gian render:
+    # Block tren hinh = chu phim chan ca phim, render cung bi chan.
+    & python tools\claims.py status $Project | Out-Host
+    if ($LASTEXITCODE -eq 2) {
+        Halt "RIGHTS - ban probe bi BLOCK, render se bi chan theo" @(
+            "Doc dong CLAIMS o tren. Chu phim dat Block cho hinh cua phim nay."
+            "Chon phim khac (ghi lai da co trong so claim), hoac neu chac chan"
+            "muon render: dat accept_risk: true trong $Pdir\rights.json."
+        ) ".\run.ps1 -Project $Project -From render"
+        exit 0
+    }
 
     $hasBed = (Test-Path "$Pdir\music.mp3") -or
               ((Get-ChildItem "$Pdir\music" -Filter 'bed.*' -ErrorAction SilentlyContinue) -ne $null)
