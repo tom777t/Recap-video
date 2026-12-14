@@ -56,6 +56,28 @@ MAX_DISTANCE = 10
 # Pairs closer together in the OUTPUT than this are the same shot and expected
 # to match.
 MIN_GAP_SEC = 8.0
+# WHICH of those pairs is a FINDING (Dec 2026, Lost in the Stars).
+# MAX_DISTANCE above lists a pair; it does not make it a defect. On this dark,
+# low-key film the 19 pairs the bar listed were checked by eye, frame by frame:
+#   * pairs under SCENE_GAP_SEC apart (8-30s) are the same scene's coverage -
+#     shot / reverse-shot, the next angle of one conversation. 10 of the 19.
+#     Ordinary film grammar, not something a viewer reads as "again".
+#   * far pairs at hamming 8-10 were DIFFERENT pictures (a hotel lobby and a
+#     beach, a bar and an office). Over 655,914 far pairs the distribution is
+#     p0.01 14 / p0.1 18 / p50 32, but a handful of different shots of this
+#     film still reach 8. The other film this was calibrated on never went
+#     under 16, which is why 10 looked safe.
+#   * the one far pair at 0/64 (5:42 and 13:54) was the SAME shot: the film's
+#     own flashback replays it, and the recap's later line says "In
+#     flashback". Showing the remembered shot again is how a viewer
+#     recognises the memory - the time-frame work asks for exactly that.
+# So a FINDING is: at most SAME_PICTURE_MAX apart (a true copy scores 0-2;
+# the closest different picture here scored 4 only inside one scene), at
+# least SCENE_GAP_SEC apart, and not a recall (the later moment in a
+# past/imagined beat while the earlier is not). Every other listed pair stays
+# in the report as "similar", with its class, and is not a finding.
+SAME_PICTURE_MAX = 4
+SCENE_GAP_SEC = 30.0
 # Frames flatter than this (std of the 32x32 gray block, 0..255) are fades,
 # flashes and black - skipped, because they all look alike and none of them is
 # a repeated scene.
@@ -229,8 +251,26 @@ def near_duplicates(hashes: list, max_distance: int = MAX_DISTANCE,
     return kept
 
 
+def classify(pair: dict, frame_at=None) -> str:
+    """'repeat' (a finding) | 'recall' | 'same-scene' | 'similar'.
+
+    frame_at(t) -> 'now' / 'past' / 'imagined' / None for an OUTPUT time
+    (render maps it through the timeline to the beat's time frame)."""
+    if pair["gap"] < SCENE_GAP_SEC:
+        return "same-scene"
+    if pair["distance"] > SAME_PICTURE_MAX:
+        return "similar"
+    if frame_at is not None:
+        fa, fb = frame_at(pair["a"]), frame_at(pair["b"])
+        if fb in ("past", "imagined") and fa != fb:
+            return "recall"
+        if fa in ("past", "imagined") and fa != fb:
+            return "recall"
+    return "repeat"
+
+
 def check(path: Path, interval: float = SAMPLE_INTERVAL_SEC,
-          scan: dict | None = None) -> tuple:
+          scan: dict | None = None, frame_at=None) -> tuple:
     """(ok, findings, info). Measures final.mp4 and nothing else.
 
     `scan` is pipeline.film_scan's single decode of the same file; its crop and
@@ -251,13 +291,17 @@ def check(path: Path, interval: float = SAMPLE_INTERVAL_SEC,
         # the caller report it as not run.
         return None, [], info
     dupes = near_duplicates(hs)
+    for d in dupes:
+        d["class"] = classify(d, frame_at)
     info["pairs"] = dupes
     find = []
     for d in dupes:
+        if d["class"] != "repeat":
+            continue
         find.append(
             f"the picture at {_hms(d['a'])} and {_hms(d['b'])} is "
-            f"near-identical (hamming {d['distance']}/64, "
-            f"{d['gap']:.0f}s apart)")
+            f"near-identical - the same shot again (hamming "
+            f"{d['distance']}/64, {d['gap']:.0f}s apart)")
     return (not find), find, info
 
 

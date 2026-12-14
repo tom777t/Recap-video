@@ -3356,40 +3356,79 @@ def render(project: str, draft: dict,
     # OUTPUT timestamps, so it can be checked against the finished video.
     try:
         from pipeline import dupe_check as _dup
-        _dok, _dfind, _dinfo = _dup.check(final, scan=_scan)
+        # an OUTPUT time -> its line's beat -> that beat's time frame, so a
+        # flashback that replays a shot the recap showed earlier is told
+        # apart from the same shot shown twice by accident
+        from pipeline import beats_spec as _bspec
+        from pipeline import time_frame as _tfm
+        try:
+            _beats_f = _bspec.load_beats(pdir)
+        except Exception:                          # pragma: no cover
+            _beats_f = {}
+        _beat_of = {ln.get("id"): _tfm._beat_id(ln)
+                    for ln in draft.get("lines") or []}
+        _spans_f = [(t["start"] + intro_offset, t["end"] + intro_offset,
+                     t.get("id")) for t in timeline]
+
+        def _frame_at(ts):
+            # the line on screen, or in a gap (a hold, a transition) the
+            # line that was last on screen - its footage is what plays on
+            _hit = None
+            for _a, _b, _i in sorted(_spans_f):
+                if _a <= ts:
+                    _hit = _i
+                if _a <= ts < _b:
+                    break
+            _bb = _beat_of.get(_hit)
+            return ((_beats_f.get(_bb) or {}).get("frame") or "now"
+                    ) if _bb else None
+        _dok, _dfind, _dinfo = _dup.check(final, scan=_scan,
+                                          frame_at=_frame_at)
         console.print(
             f"[dim][REPEAT-SCENE] {_dinfo.get('sampled', 0)} frame(s) sampled, "
             f"{_dinfo.get('skipped_flat', 0)} flat (fades/black) skipped, "
             f"crop {_dinfo.get('crop')}[/]")
         _dpairs = _dinfo.get("pairs") or []
         _vdur = (_probe.streams(final).get("video") or {}).get("duration", 0)
+        _dcls: dict = {}
+        for _d in _dpairs:
+            _dcls[_d.get("class")] = _dcls.get(_d.get("class"), 0) + 1
         _rep.add("REPEAT-SCENE", _dok,
                  (f"{_dinfo.get('sampled', 0)} frame(s) sampled, "
-                  f"{len(_dpairs)} near-identical pair(s)"),
+                  f"{_dcls.get('repeat', 0)} repeated shot(s)"
+                  + ("; also listed, not findings: "
+                     + ", ".join(f"{v} {k}" for k, v in sorted(_dcls.items())
+                                 if k != "repeat")
+                     if any(k != "repeat" for k in _dcls) else "")),
                  numbers={"frames sampled": _dinfo.get("sampled"),
                           "flat frames skipped": _dinfo.get("skipped_flat"),
                           "letterbox crop": _dinfo.get("crop"),
                           "sample interval (s)": _dup.SAMPLE_INTERVAL_SEC,
-                          "hamming bar (of 64)": _dup.MAX_DISTANCE,
+                          "listed at hamming (of 64)": _dup.MAX_DISTANCE,
+                          "a finding at hamming (of 64)":
+                          _dup.SAME_PICTURE_MAX,
+                          "same-scene gap under (s)": _dup.SCENE_GAP_SEC,
                           "minimum gap (s)": _dup.MIN_GAP_SEC,
                           "variance floor": _dup.MIN_VARIANCE,
                           "video covered (s)": round(float(_vdur or 0), 2)},
                  rows=[{"first": hms_s(d["a"]), "second": hms_s(d["b"]),
                         "hamming": d["distance"],
-                        "apart (s)": d["gap"]} for d in _dpairs],
+                        "apart (s)": d["gap"],
+                        "class": d.get("class")} for d in _dpairs],
                  findings=[{"at": d["a"],
-                            "text": (f"near-identical to {hms_s(d['b'])} "
-                                     f"(hamming {d['distance']}/64, "
+                            "text": (f"the same shot again at "
+                                     f"{hms_s(d['b'])} (hamming "
+                                     f"{d['distance']}/64, "
                                      f"{d['gap']:.0f}s apart)")}
-                           for d in _dpairs],
+                           for d in _dpairs if d.get("class") == "repeat"],
                  fatal=False,
                  why=("a perceptual hash of frames sampled from the finished "
                       "file - source-span bookkeeping cannot catch "
                       "shot/reverse-shot, where two different windows hold "
                       "nearly the same picture"))
         if not _dok:
-            console.print("[yellow][REPEAT-SCENE][/] near-identical picture "
-                          "at two different times:")
+            console.print("[yellow][REPEAT-SCENE][/] the same shot at two "
+                          "different times:")
             for _b in _dfind:
                 console.print(f"[yellow]    {_b}[/]")
             problems.append("repeated scenes: " + "; ".join(_dfind))
