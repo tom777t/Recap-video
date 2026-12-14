@@ -2508,6 +2508,24 @@ def render(project: str, draft: dict,
         film_speaks_windows=film_speaks_windows,
         legacy=Path(music) if music else None)
 
+    # [MUSIC-CUE] is measured HERE, on the bed+cues track, while it exists
+    # (_work/ is deleted before the post-render checks). On the finished mix
+    # the narrator is the measurement - see audio_check.CUE_LIFT_MIN_DB.
+    _cue_track_rows = None          # None = not measured (with the reason)
+    _cue_track_why = "no bed+cues track was built"
+    if _prebuilt and _bed_used and Path(_bed_used).exists():
+        try:
+            from pipeline import audio_check as _ac0
+            _mp0 = json.loads((pdir / "music_plan.json").read_text(
+                encoding="utf-8"))
+            _c0 = [{"at": float(c["at"]), "dur": float(c["dur"]),
+                    "mood": c.get("mood")} for c in (_mp0.get("cues") or [])]
+            _cue_track_rows = (_ac0.check_cues_on_track(Path(_bed_used), _c0)
+                               if _c0 else None)
+            _cue_track_why = "" if _c0 else "the plan placed no cues"
+        except (OSError, ValueError, KeyError) as _e0:
+            _cue_track_why = f"the music track could not be measured ({_e0})"
+
     if _bed_used and Path(_bed_used).exists():
         if reveal_positions:
             console.print(
@@ -3029,22 +3047,40 @@ def render(project: str, draft: dict,
             _rep.add("MUSIC-CUE", None,
                      "a bed+cues track was built but the cue planner placed "
                      "no cues (density caps, or no qualifying run)")
-    if _cues:
-        _cok, _cfind, _crows = _ac.check_cues_audible(final, _cues)
+    if _cues and _cue_track_rows is None:
+        # cues were placed but their track was not measured: say so - a check
+        # that did not run is "not run", never "pass"
+        _rep.add("MUSIC-CUE", None,
+                 f"{len(_cues)} cue(s) placed; not measured: "
+                 f"{_cue_track_why or 'unknown reason'}")
+    if _cues and _cue_track_rows is not None:
+        # judged on the MUSIC TRACK (bed + cues before the voice); the
+        # finished-mix figure is shown beside it for the record only - under
+        # narration it cannot tell a lifted cue from a dead one
+        # (audio_check.CUE_LIFT_MIN_DB has the controls)
+        _cok, _cfind, _crows = _cue_track_rows
+        _mixrows = {round(r["at"] - intro_offset, 2): r
+                    for r in _ac.cue_vs_bed(final, _cues)}
         for _r in _crows:
+            _m = _mixrows.get(round(_r["at"], 2)) or {}
             console.print(
                 f"[dim][MUSIC-CUE] {str(_r.get('mood')):<8} "
-                f"{_r['at']:7.1f}s  {_r['inside_db']:+6.1f} dB vs bed "
-                f"{_r['bed_db']:+6.1f} dB  lift {_r['lift_db']:+5.1f} dB"
-                + (f"  ({_r['inside_lufs']:.1f} LUFS)"
-                   if _r.get("inside_lufs") is not None else "") + "[/]")
+                f"{_r['at'] + intro_offset:7.1f}s  on the music track "
+                f"{_r['inside_db']:+6.1f} dB vs bed {_r['bed_db']:+6.1f} dB  "
+                f"lift {_r['lift_db']:+5.1f} dB"
+                + (f"  (finished mix {_m['lift_db']:+.1f} dB, not judged)"
+                   if _m else "") + "[/]")
         _rep.add("MUSIC-CUE", _cok,
-                 (f"{len(_crows)} cue(s); lift above the bed "
+                 (f"{len(_crows)} cue(s); lift above the bed on the music "
+                  f"track "
                   + ", ".join(f"{r['mood']} {r['lift_db']:+.1f} dB"
                                for r in _crows)
                   if _crows else "no cues placed"),
                  numbers={"minimum lift required (dB)":
                           _ac.CUE_LIFT_MIN_DB,
+                          "measured on": "the bed+cues track, before the "
+                                         "voice (the finished mix measures "
+                                         "the narrator)",
                           "music normalised to (LUFS)":
                           (_levels_voice()
                            if getattr(config, 'MUSIC_NORMALIZE', True)
@@ -3056,25 +3092,25 @@ def render(project: str, draft: dict,
                           "bed dip under a cue (dB)":
                           config.MUSIC_CUE_BED_DIP_DB},
                  rows=[{"mood": r.get("mood"),
-                        "at": hms_s(r["at"]),
+                        "at": hms_s(r["at"] + intro_offset),
                         "length (s)": round(r["dur"], 1),
                         "cue (dB)": r["inside_db"],
                         "bed (dB)": r["bed_db"],
                         "lift (dB)": r["lift_db"],
-                        "cue (LUFS)": r.get("inside_lufs")}
+                        "finished mix lift (dB, not judged)":
+                        (_mixrows.get(round(r["at"], 2)) or {}).get("lift_db")}
                        for r in _crows],
-                 findings=[{"at": r["at"],
+                 findings=[{"at": r["at"] + intro_offset,
                             "text": (f"{r.get('mood')} cue lifts only "
                                      f"{r['lift_db']:+.1f} dB above the "
-                                     f"bed (bar "
+                                     f"bed on the music track (bar "
                                      f"{_ac.CUE_LIFT_MIN_DB:.0f} dB)")}
                            for r in _crows
                            if r["lift_db"] < _ac.CUE_LIFT_MIN_DB],
                  fatal=False,
-                 why=("every music file is loudness-normalised before any "
-                      "gain, because the cue sources span 9.0 dB of "
-                      "integrated loudness - more than the gain "
-                      "differences the mix is built on"))
+                 why=("measured on the bed+cues track: under narration the "
+                      "finished mix moves by a fraction of a dB whether a "
+                      "cue is lifted or not, so it cannot judge this"))
         if not _cok:
             console.print("[red][MUSIC-CUE][/] cue(s) are not audible "
                           "above the bed:")

@@ -652,6 +652,21 @@ def normalized(ff: str, pdir: Path, src: Path,
     return outp
 
 
+def cue_fades(length: float, fade: float) -> tuple:
+    """(fade-in length, fade-out start, fade-out length) for a cue of
+    `length` seconds. Each fade is at most half the cue, and the fade-out
+    ENDS at the cue's end.
+
+    The fade-out used to start at length - fade with the FULL fade while its
+    length was capped at length/2: a 2.0 s cue (a hold after a sad line)
+    faded out from 0.25 s to 1.25 s, over its own fade-in, and was silent
+    for its last 0.75 s. Lost in the Stars' three hold cues peaked for a
+    moment and measured -0.8 to +7.7 dB on the music track against +9 to
+    +13 for every longer cue."""
+    f = max(0.0, min(float(fade), float(length) / 2.0))
+    return round(f, 3), round(max(0.0, float(length) - f), 3), round(f, 3)
+
+
 def build_music_track(ff: str, pdir: Path, out: Path, total_dur: float,
                       bed: Path | None, cue_plan: list[dict],
                       reveal_positions: list | None = None,
@@ -790,12 +805,13 @@ def build_music_track(ff: str, pdir: Path, out: Path, total_dur: float,
             break
         # fade in/out within the cue, lift to its level, delay to its start,
         # pad to full length
+        _fin, _fst, _fout = cue_fades(cue_len, fade)
         parts.append(
             f"[{idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
             f"atrim=start={_from:.3f}:duration={cue_len:.3f},"
             f"asetpts=PTS-STARTPTS,"
-            f"afade=t=in:st=0:d={min(fade, cue_len/2):.2f},"
-            f"afade=t=out:st={max(0.0, cue_len-fade):.2f}:d={min(fade, cue_len/2):.2f},"
+            f"afade=t=in:st=0:d={_fin:.2f},"
+            f"afade=t=out:st={_fst:.2f}:d={_fout:.2f},"
             f"{_cvol},"
             f"adelay={delay_ms}|{delay_ms},apad=whole_dur={total_dur:.3f}[{lbl}]")
         labels.append(f"[{lbl}]")

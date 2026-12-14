@@ -327,6 +327,32 @@ FILM_SPEAKS_MARGIN_MAX_DB = 6.0
 # measured +15.1 (tense) and +19.3 (action), so this bar fails only a cue that
 # has genuinely not been lifted.
 CUE_LIFT_MIN_DB = 3.0
+#
+# WHERE IT IS MEASURED: ON THE MUSIC TRACK, NOT ON THE FINISHED MIX (Dec 2026).
+# The +15.1 / +19.3 control above was a mix with no narration. Under a real
+# narrator the full-mix RMS is the voice: the bed sits -22 dB and a cue -12 dB
+# under it, so a correctly lifted cue moves the total by a fraction of a dB,
+# and whatever the window either side happens to hold (a pause, a breath, a
+# hold) decides the number. Lost in the Stars reported 9 of 11 cues "under the
+# bar" (-8.7 .. +2.6 dB). The same synthetic cues measured three ways:
+#     music track, cue lifted +10 dB     +9.0  +8.9  +8.9
+#     music track, cue NOT lifted        -0.7  -0.8  -0.8
+#     finished mix with narration, lifted      +4.37 +1.24 -1.30
+#     finished mix with narration, NOT lifted  +4.35 +1.22 -1.32
+# On the finished mix a lifted cue and a dead one are the same number: it is
+# not an instrument. On the music track they are 9.7 dB apart. The defect the
+# check exists for (gains written on files whose own loudness varies more
+# than the gain) lives entirely in that track, and the one global duck that
+# follows applies the same gain to bed and cue at every instant, so the
+# relationship measured here is the one the viewer gets.
+# tools/test_cue_on_track.py INSTRUMENT holds both controls.
+
+
+def check_cues_on_track(track: Path, cues: list) -> tuple:
+    """(ok, findings, rows) on the bed+cues track render built
+    (music.build_music_track), at the plan's own times (music_plan.json
+    'at', which is that track's clock)."""
+    return check_cues_audible(Path(track), cues)
 
 
 def check_film_speaks_audible(final: Path, units: list) -> tuple:
@@ -353,7 +379,11 @@ def check_film_speaks_audible(final: Path, units: list) -> tuple:
 
 
 def check_cues_audible(final: Path, cues: list) -> tuple:
-    """(ok, findings, rows) - does every cue rise out of the bed?"""
+    """(ok, findings, rows) - does every cue rise out of the bed?
+
+    `final` is the MUSIC TRACK (bed + cues, before the voice is mixed in) -
+    see check_cues_on_track. Pointed at the finished mix this measures the
+    narrator, not the music."""
     rows = cue_vs_bed(Path(final), cues)
     find = []
     for r in rows:
